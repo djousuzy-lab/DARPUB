@@ -1,0 +1,84 @@
+name: Build DARPUB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Verifier les fichiers critiques
+        run: |
+          $fichiers = "main.py","splash.py","theme.py","mock_data.py","main_window.py","config.py","requirements.txt"
+          $manquants = @()
+          foreach ($f in $fichiers) {
+            if (-not (Test-Path $f)) { $manquants += $f }
+          }
+          if ($manquants.Count -gt 0) {
+            Write-Host ("MANQUANTS: " + ($manquants -join ", "))
+            exit 1
+          }
+          Write-Host "Fichiers OK"
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installer les dependances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Test des imports avant build
+        run: python main.py --test
+
+      - name: Nettoyer les anciens builds
+        run: |
+          if (Test-Path build) { Remove-Item -Recurse -Force build }
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+          if (Test-Path DARPUB.spec) { Remove-Item -Force DARPUB.spec }
+
+      - name: Compiler avec PyInstaller
+        run: pyinstaller --noconfirm --windowed --name DARPUB --paths . --hidden-import=splash --hidden-import=theme --hidden-import=mock_data --hidden-import=main_window --hidden-import=config --hidden-import=pages --hidden-import=widgets --collect-all PySide6 main.py
+
+      - name: Test final de l'exe
+        run: |
+          $exe = "dist\DARPUB\DARPUB.exe"
+          $resultFile = "dist\DARPUB\test_result.txt"
+          if (-not (Test-Path $exe)) {
+            Write-Host "DARPUB.exe introuvable"
+            exit 1
+          }
+          if (Test-Path $resultFile) { Remove-Item $resultFile -Force }
+          Write-Host "Lancement de $exe --test"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--test" -Wait -PassThru -NoNewWindow
+          Write-Host "Code de sortie: $($proc.ExitCode)"
+          if (Test-Path $resultFile) {
+            $content = Get-Content $resultFile -Raw
+            Write-Host "Resultat: $content"
+            if ($content -notmatch "TEST OK") {
+              Write-Host "Test echoue"
+              exit 1
+            }
+          } else {
+            Write-Host "Fichier test_result.txt introuvable"
+            exit 1
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "Code de sortie non nul: $($proc.ExitCode)"
+            exit 1
+          }
+          Write-Host "OK - L'exe fonctionne"
+
+      - name: Publier le resultat
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARPUB-windows
+          path: dist/DARPUB
