@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,7 +10,7 @@ def _run_test():
         import splash
         import theme
         import mock_data
-        from pages import home, explore, publish
+        from pages import home, explore, publish, my_list, account, settings
         from widgets import video_card, carousel, hero_banner, toast
         from main_window import MainWindow
         from PySide6.QtWidgets import QApplication
